@@ -2,7 +2,7 @@
 
 A Phase II university AR basketball functional prototype for Windows Editor XR Simulation, Android ARCore and iOS ARKit. The implemented flow is scan a wall, place a hoop, shoot, score or miss, receive a replacement ball, finish a timed round, then restart or reposition.
 
-Source compilation and static configuration checks passed. Live acceptance testing remains pending. The user confirmed basket and miss logs during earlier tests. Physical-device compatibility has not been verified.
+Source compilation and static configuration checks passed. Live acceptance testing remains pending. The user confirmed basket and miss logs during earlier tests. An iPhone recording now confirms application launch and visible gameplay UI, and exposed a close-placement issue. The corrective build awaits device retesting.
 
 ## Technology
 
@@ -77,4 +77,17 @@ ARKit 6.5.0 requires Xcode 26.0 or newer. Choose a compatible macOS/Xcode combin
 
 The repository already uses Git LFS. Install it before cloning and run git lfs pull afterward. Preserve Assets/UnityXRContent and ContentPackages. The local package URI now uses portable forward slashes. Generated Xcode projects and signing files stay outside version control.
 
-An iOS build profile must be created/activated once through Unity on the Mac. The shared scene list and all gameplay assets are already saved. No native iOS build or physical iPhone run has been verified.
+An iOS build profile must be created/activated once through Unity on the Mac. The shared scene list and all gameplay assets are already saved. A developer-provided iPhone recording shows the earlier application running. Native build details and full device acceptance remain pending, including the distance-guard correction.
+
+
+## iPhone close-placement correction
+
+The supplied 5.8-second iPhone recording shows the backboard filling most of the view and a basketball overlapping the rim area. The existing camera hold offset is 0.65 m forward and the rim extends about 0.63 m from the wall. Accepting a nearby surface can therefore leave insufficient shooting space. The recording contains no ARKit distance telemetry, so a tracking depth error cannot be established from it alone.
+
+Hoop Placement now has **Minimum Wall Distance**, defaulting to **2 m**. Placement uses horizontal perpendicular camera-to-wall distance, so tapping high or sideways cannot bypass the check. A rejected tap displays the measured distance. Moving too close after placement blocks throws and displays step-back instructions. Placement continues to use the actual AR raycast pose.
+
+Ball Controller checks the swept path from the camera to the held position as well as solid overlap at release. A blocked release uses the existing feedback panel to explain the issue. With Log Shot Diagnostics enabled, placement logs include wall distance, ray distance and plane identifier.
+
+Refresh scripts and rebuild on the Mac before testing on iPhone. The new Inspector field has a 2 m source default and requires no prefab/scene YAML edits or setup rerun. Verify that value on XR Origin's Hoop Placement before exporting. Use Reposition Hoop, move back from the target wall, scan across it and tap again. If the displayed AR distance is inconsistent with the physical room, keep the diagnostic log and report the room distance, measured distance and a scanning/placement recording.
+
+The correction passed standalone C# compilation with iOS symbols and seven executed geometry checks against the actual wall-distance method. Native collision queries and the corrected device behavior still need the regression checks in TESTING.md.

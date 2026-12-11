@@ -9018,6 +9018,7 @@ MonoBehaviour:
   hoopPrefab: {fileID: 2433888759218401593, guid: 25382e91656b21f4b897eb1b04446c75, type: 3}
   arCamera: {fileID: 331264287}
   ballController: {fileID: 2008971904}
+  minimumWallDistance: 2
 --- !u!114 &2008971904
 MonoBehaviour:
   m_ObjectHideFlags: 0

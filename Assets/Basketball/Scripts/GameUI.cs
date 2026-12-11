@@ -89,7 +89,7 @@ namespace WallShot
             finalScoreText.text = $"Final score {gameManager.Score}";
             if (ended) instructionsText.text = "Time's up!";
             else if (gameManager.State == GameState.Playing)
-                instructionsText.text = placement.CanShoot ? "Swipe up to shoot." : "Tracking lost. Move your device slowly.";
+                instructionsText.text = placement.ShootingInstruction;
             else instructionsText.text = placement.StatusMessage;
         }
     }

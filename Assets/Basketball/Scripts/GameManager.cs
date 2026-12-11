@@ -73,7 +73,7 @@ namespace WallShot
             }
             if (!placement.CanShoot)
             {
-                FeedbackRequested?.Invoke("Waiting for hoop tracking. Move slowly.");
+                FeedbackRequested?.Invoke(placement.ShootingInstruction);
                 return;
             }
             State = GameState.Scanning;
@@ -83,6 +83,11 @@ namespace WallShot
             ballController.ResetRound();
             if (ballController.PrepareBall()) BeginRound("New round!");
             else Changed?.Invoke();
+        }
+
+        public void ShowShotFeedback(string message)
+        {
+            if (IsPlaying) FeedbackRequested?.Invoke(message);
         }
 
         public void RepositionHoop()

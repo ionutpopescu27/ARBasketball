@@ -85,9 +85,17 @@ namespace WallShot
             if (swipe.y < minimumSwipeDistance) return;
             // Held balls ignore collisions. Reject release inside a wall or backboard.
             Vector3 releasePosition = arCamera.transform.TransformPoint(heldOffset);
-            if (Physics.CheckSphere(releasePosition, ball.Radius, launchCollisionMask, QueryTriggerInteraction.Ignore))
+            Vector3 releaseOffset = releasePosition - arCamera.transform.position;
+            // Also sweep to the held position. An endpoint check alone can miss a
+            // thin wall when the ball is already being held on its far side.
+            bool blockedPath = releaseOffset.sqrMagnitude > .0001f &&
+                Physics.SphereCast(arCamera.transform.position, ball.Radius, releaseOffset.normalized,
+                    out _, releaseOffset.magnitude, launchCollisionMask, QueryTriggerInteraction.Ignore);
+            if (blockedPath || Physics.CheckSphere(releasePosition, ball.Radius, launchCollisionMask, QueryTriggerInteraction.Ignore))
             {
-                Debug.Log("Move away from the surface before shooting.", this);
+                const string warning = "Ball path blocked. Step back from the wall or hoop and try again.";
+                Debug.Log(warning, this);
+                if (gameManager) gameManager.ShowShotFeedback(warning);
                 return;
             }
             float duration = Mathf.Max(.05f, (float)(Time.unscaledTimeAsDouble - startedAt));

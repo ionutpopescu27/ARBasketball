@@ -15,10 +15,20 @@ namespace WallShot
         [SerializeField] GameObject hoopPrefab;
         [SerializeField] Camera arCamera;
         [SerializeField] BallController ballController;
+        [SerializeField, Min(.1f)] float minimumWallDistance = 2f;
         public bool HasHoop => anchor && hoopInstance && !resetting;
         public bool IsPlacing => placing;
-        public string StatusMessage => placing || resetting || hasPlacementFeedback ? message :
+        public string StatusMessage => HasHoop ? ShootingInstruction :
+            placing || resetting || hasPlacementFeedback ? message :
             HasValidWall ? "Tap the wall to place the hoop." : "Move your device to scan a wall.";
+        public string ShootingInstruction => !HasTrackedHoop ? "Tracking lost. Move your device slowly." :
+            IsTooClose ? $"Step back from the wall. Distance {WallDistance:F1} m, need {minimumWallDistance:F1} m." :
+            "Swipe up to shoot.";
+        public float WallDistance => HasHoop ?
+            WallDistanceFrom(arCamera.transform.position, hoopInstance.transform.position, hoopInstance.transform.forward) : 0f;
+        bool IsTooClose => HasHoop && WallDistance < minimumWallDistance;
+        bool HasTrackedHoop => HasHoop && anchor.trackingState == TrackingState.Tracking &&
+            ARSession.state == ARSessionState.SessionTracking;
         public bool HasValidWall
         {
             get
@@ -30,8 +40,15 @@ namespace WallShot
                 return false;
             }
         }
-        public bool CanShoot => HasHoop && anchor.trackingState == TrackingState.Tracking &&
-            ARSession.state == ARSessionState.SessionTracking;
+        public bool CanShoot => HasTrackedHoop && !IsTooClose;
+
+        internal static float WallDistanceFrom(Vector3 cameraPosition, Vector3 wallPosition, Vector3 outwardNormal)
+        {
+            // Perpendicular horizontal separation prevents a high or sideways tap
+            // from making a nearby wall appear sufficiently distant.
+            Vector3 normal = Vector3.ProjectOnPlane(outwardNormal, Vector3.up).normalized;
+            return Vector3.Dot(cameraPosition - wallPosition, normal);
+        }
         readonly List<ARRaycastHit> hits = new();
         readonly List<RaycastResult> uiHits = new();
         ARPlaneManager planes;
@@ -224,6 +241,14 @@ namespace WallShot
                 Vector3 front = Vector3.ProjectOnPlane(plane.normal, Vector3.up);
                 if (front.sqrMagnitude < .01f) continue;
                 if (Vector3.Dot(front, arCamera.transform.position - hit.pose.position) < 0) front = -front;
+                float distance = WallDistanceFrom(arCamera.transform.position, hit.pose.position, front);
+                if (ballController && ballController.LogShotDiagnostics)
+                    Debug.Log($"Placement wall distance {distance:F2} m, ray distance {hit.distance:F2} m, plane {plane.trackableId}.", this);
+                if (distance < minimumWallDistance)
+                {
+                    message = $"Detected wall is {distance:F1} m away. Step back to at least {minimumWallDistance:F1} m, scan and tap again.";
+                    return;
+                }
                 var pose = new Pose(hit.pose.position, Quaternion.LookRotation(front, Vector3.up));
                 placing = true;
                 message = "Anchoring hoop...";

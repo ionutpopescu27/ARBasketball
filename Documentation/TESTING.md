@@ -1,4 +1,4 @@
-﻿# Phase II test checklist
+# Phase II test checklist
 
 The integration review on 11 December 2026 used standalone compilation and static asset checks. Unity was already open, and no second Editor process was launched. No live XR session or physical-device test was performed by the agent.
 
@@ -13,7 +13,7 @@ The integration review on 11 December 2026 used standalone compilation and stati
 | Earlier isolated checks | Seven scoring geometry checks and 54 GameManager lifecycle checks passed using standalone harnesses. They do not verify Unity physics, UI events or native anchor behavior. |
 | User-reported behavior | Successful baskets and missed-shot logs were confirmed in conversation. |
 | Live acceptance | Pending. Complete the unchecked items below in Unity. |
-| Physical mobile devices | Pending. No Android or iOS compatibility claim has been verified on hardware. |
+| Physical mobile devices | A developer-provided iPhone clip shows the application running with score/time UI and a close-placement problem. Corrective-build testing and the complete acceptance run remain pending. |
 
 ## Preparation
 
@@ -61,3 +61,17 @@ Record actual results and errors beside each item. These checkboxes are delibera
 ## Known limits
 
 Detected planes provide collision geometry inside their estimated boundaries. Arbitrary objects and floor collisions are outside vertical-only detection. Continuous collision detection and swept scoring reduce missed contacts but require live verification at fast speeds and low frame rates. Anchor removal can wait for provider recovery. No physical input-to-display latency or performance measurements are recorded.
+
+
+## iPhone close-placement regression
+
+The supplied recording WhatsApp Video 2026-12-11 at 16.46.01.mp4 shows a large nearby hoop and ball/rim overlap. Its AR distance and tested commit are unknown. This is a reported physical-device defect. The following correction tests remain unchecked.
+
+- [ ] Refresh scripts and verify **Minimum Wall Distance = 2** on XR Origin > Hoop Placement. Export and install a new iPhone build.
+- [ ] Tap a tracked wall while closer than the configured minimum. Expect a distance message, no hoop and a waiting timer.
+- [ ] Tap high on the same close wall, then far to the side. Expect rejection based on perpendicular distance.
+- [ ] Move at least two meters from the wall, scan slowly and place. Expect a usable gap between the held ball and hoop and the normal round start.
+- [ ] Move closer during gameplay. Expect step-back guidance and no throw. Return to the allowed distance and start a fresh swipe. Expect throwing to resume.
+- [ ] Try a release with a detected surface or hoop collider between the camera and held position. Expect visible Ball path blocked feedback.
+- [ ] Complete baskets, misses, replacement, game over, Play Again and Reposition Hoop from the allowed distance. Check XR Simulation navigation too.
+- [ ] Record physical camera-to-wall distance and the displayed/logged AR wall distance. If they disagree, capture the complete scan and placement plus Xcode device logs containing Placement wall distance entries.
