@@ -1,4 +1,4 @@
-﻿# AR Basketball: Wall Shot
+# AR Basketball: Wall Shot
 
 A Phase II university AR basketball functional prototype for Windows Editor XR Simulation, Android ARCore and iOS ARKit. The implemented flow is scan a wall, place a hoop, shoot, score or miss, receive a replacement ball, finish a timed round, then restart or reposition.
 
@@ -23,7 +23,7 @@ Preserve ContentPackages and Assets/UnityXRContent for a reproducible checkout. 
 
 1. Open the project in Unity 6000.3.30f1. Exit Play mode, refresh Assets and wait for compilation.
 2. Open **Assets > Basketball > Scenes > BasketballAR**.
-3. Run **Tools > AR Basketball > Setup Prototype**. It assigns references, upgrades the generated hoop/UI assets and saves the scene. It can be run again to repair incomplete setup.
+3. The saved scene already contains its configured prefabs and UI. If repairing incomplete setup, run **Tools > AR Basketball > Setup Prototype** outside Play mode. Routine fresh clones use the saved scene directly.
 4. In **Edit > Project Settings > XR Plug-in Management**, select the desktop platform tab and enable **XR Simulation**.
 5. Open **Window > XR > AR Foundation > XR Environment** and select **LivingRoom_18ftx13ft**.
 6. Select a portrait Game view such as 9:16 and press **Play**.
@@ -58,7 +58,7 @@ The review corrected the build scene list, strengthened setup validation for dup
 
 Verified checks include separate standalone runtime compilation, combined runtime/Editor compilation, asset GUID and local-reference resolution, basketball metadata presence, portrait enum interpretation and saved scene component counts. Earlier isolated scoring and round-lifecycle checks passed. These checks do not constitute a Unity player build or live XR test.
 
-Follow **[Documentation/TESTING.md](Documentation/TESTING.md)** for the full 18-item acceptance checklist and device checks. Unity was already open during review, and no conflicting batch Editor was launched. Run the setup command after importing these changes to apply the updated Editor configuration.
+Follow **[Documentation/TESTING.md](Documentation/TESTING.md)** for the full 18-item acceptance checklist and device checks. Unity was already open during review, and no conflicting batch Editor was launched. The saved scene is ready for inspection after a fresh clone. Use the setup command when repairing or regenerating configuration.
 
 ## Remaining limits
 
@@ -67,3 +67,14 @@ Follow **[Documentation/TESTING.md](Documentation/TESTING.md)** for the full 18-
 - Collision geometry covers detected vertical plane boundaries. Floor collisions and arbitrary physical objects are outside this prototype.
 - The clock continues during temporary tracking loss. Restart waits for the retained hoop to regain tracking, or the player can reposition.
 - Fast contacts, low frame rates and large tracking pose changes need live testing. No Phase III performance analytics or user evaluation is implemented.
+
+
+## Build on a Mac and deploy to iPhone
+
+Follow [Documentation/IOS_BUILD_GUIDE.md](Documentation/IOS_BUILD_GUIDE.md) for cloning with Git LFS, installing Unity 6000.3.30f1 with iOS Build Support, creating an iOS profile, exporting Xcode outside the repository and USB deployment.
+
+ARKit 6.5.0 requires Xcode 26.0 or newer. Choose a compatible macOS/Xcode combination with device support for the phone's installed iOS. The project saves iPhone-only, Portrait, Device SDK, ARM64, IL2CPP, Metal and minimum iOS 15.0 settings. Product name is AR Basketball, bundle ID is com.arbasketball.wallshot, version is 1.0.0 and build number is 1. Signing team selection is performed in Xcode.
+
+The repository already uses Git LFS. Install it before cloning and run git lfs pull afterward. Preserve Assets/UnityXRContent and ContentPackages. The local package URI now uses portable forward slashes. Generated Xcode projects and signing files stay outside version control.
+
+An iOS build profile must be created/activated once through Unity on the Mac. The shared scene list and all gameplay assets are already saved. No native iOS build or physical iPhone run has been verified.

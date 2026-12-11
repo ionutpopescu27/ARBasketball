@@ -112,3 +112,28 @@ InitTestScene*.unity*
 
 # Auto-generated cache in Assets folder
 /[Aa]ssets/[Ss]ceneDependencyCache*
+
+# macOS and local Xcode build products
+.DS_Store
+.AppleDouble/
+/DerivedData/
+/XcodeBuild/
+/iOSBuild/
+*.xcodeproj/
+*.xcworkspace/
+xcuserdata/
+*.xcuserstate
+*.xcarchive/
+*.dSYM/
+*.ipa
+
+# Local Apple signing material and credentials
+/Credentials/
+/Signing/
+*.p12
+*.pfx
+*.mobileprovision
+*.provisionprofile
+*.pem
+*.key
+*.cer
