@@ -15,8 +15,22 @@ namespace WallShot
         [SerializeField] GameObject hoopPrefab;
         [SerializeField] Camera arCamera;
         [SerializeField] BallController ballController;
-        public bool HasHoop => anchor != null;
-        public bool CanShoot => anchor && anchor.trackingState == TrackingState.Tracking &&
+        public bool HasHoop => anchor && hoopInstance && !resetting;
+        public bool IsPlacing => placing;
+        public string StatusMessage => placing || resetting || hasPlacementFeedback ? message :
+            HasValidWall ? "Tap the wall to place the hoop." : "Move your device to scan a wall.";
+        public bool HasValidWall
+        {
+            get
+            {
+                if (!planes || ARSession.state != ARSessionState.SessionTracking) return false;
+                foreach (var plane in planes.trackables)
+                    if (plane.alignment == PlaneAlignment.Vertical && !plane.subsumedBy &&
+                        plane.trackingState == TrackingState.Tracking) return true;
+                return false;
+            }
+        }
+        public bool CanShoot => HasHoop && anchor.trackingState == TrackingState.Tracking &&
             ARSession.state == ARSessionState.SessionTracking;
         readonly List<ARRaycastHit> hits = new();
         readonly List<RaycastResult> uiHits = new();
@@ -24,10 +38,15 @@ namespace WallShot
         ARRaycastManager rays;
         ARAnchorManager anchors;
         ARAnchor anchor;
+        GameObject hoopInstance;
+        bool resetting;
+        float nextAnchorReleaseAt;
+        int suppressInputThroughFrame = -1;
         bool placing, pressed;
+        bool hasPlacementFeedback;
         int pointerId;
         Vector2 start;
-        string message = "Move slowly and scan a wall.";
+        string message = "Move your device to scan a wall.";
 
         void Awake()
         {
@@ -45,6 +64,13 @@ namespace WallShot
         void OnDisable()
         {
             CancelGesture();
+            // A pending request may complete after the component is re-enabled.
+            // Mark it for release so that it cannot create an unexpected hoop.
+            if (placing)
+            {
+                resetting = true;
+                message = "Releasing previous anchor. Wait for AR tracking.";
+            }
             if (planes) planes.trackablesChanged.RemoveListener(PlanesChanged);
         }
 
@@ -52,9 +78,12 @@ namespace WallShot
         {
             foreach (var plane in changes.added)
             {
-                if (anchor) HideSurface(plane);
-                else if (!placing && plane.alignment == PlaneAlignment.Vertical)
-                    message = "Wall detected. Tap or left-click inside its boundary.";
+                if (HasHoop) HideSurface(plane);
+                else if (!placing && !resetting && plane.alignment == PlaneAlignment.Vertical)
+                {
+                    hasPlacementFeedback = false;
+                    message = "Tap the wall to place the hoop.";
+                }
             }
         }
 
@@ -66,6 +95,12 @@ namespace WallShot
 
         void Update()
         {
+            if (resetting)
+            {
+                if (!placing && Time.unscaledTime >= nextAnchorReleaseAt) TryFinishReset();
+                return;
+            }
+            if (Time.frameCount <= suppressInputThroughFrame) return;
             if (placing) return;
             var mouse = Mouse.current;
             if (mouse != null && mouse.rightButton.isPressed) { CancelGesture(); return; }
@@ -86,6 +121,55 @@ namespace WallShot
         {
             pressed = false;
             if (ballController) ballController.CancelGesture();
+        }
+
+        public void CancelCurrentGesture()
+        {
+            CancelGesture();
+            suppressInputThroughFrame = Time.frameCount;
+        }
+
+        public void ResetShotState()
+        {
+            CancelCurrentGesture();
+            if (hoopInstance && hoopInstance.TryGetComponent<ScoreDetector>(out var detector))
+                detector.ResetTracking();
+        }
+
+        public void ResetPlacement()
+        {
+            ResetShotState();
+            resetting = true;
+            if (hoopInstance)
+            {
+                hoopInstance.SetActive(false);
+                Destroy(hoopInstance);
+                hoopInstance = null;
+            }
+            if (planes)
+                foreach (var plane in planes.trackables)
+                    if (plane.TryGetComponent<Renderer>(out var surface)) surface.forceRenderingOff = false;
+            hasPlacementFeedback = false;
+            message = "Releasing previous anchor. Wait for AR tracking.";
+            nextAnchorReleaseAt = 0f;
+            if (!placing) TryFinishReset();
+        }
+
+        void TryFinishReset()
+        {
+            nextAnchorReleaseAt = Time.unscaledTime + .5f;
+            // Keep the anchor reference until the provider accepts removal.
+            if (anchor)
+            {
+                if (!anchors || !anchors.isActiveAndEnabled || anchors.subsystem == null ||
+                    !anchors.subsystem.running || !anchors.TryRemoveAnchor(anchor)) return;
+                // ARAnchorManager removes the trackable GameObject when the
+                // provider reports its removal on the next tracking update.
+                anchor = null;
+            }
+            resetting = false;
+            message = "Move your device to scan a wall.";
+            CancelCurrentGesture();
         }
 
         void OnApplicationFocus(bool focused) { if (!focused) CancelGesture(); }
@@ -126,6 +210,7 @@ namespace WallShot
 
         async void Place(Vector2 position)
         {
+            hasPlacementFeedback = true;
             if (ARSession.state != ARSessionState.SessionTracking || rays.subsystem == null || !rays.subsystem.running)
             { message = "Waiting for AR tracking. Move slowly across a wall."; return; }
             if (anchors.subsystem == null || !anchors.subsystem.running)
@@ -141,23 +226,32 @@ namespace WallShot
                 if (Vector3.Dot(front, arCamera.transform.position - hit.pose.position) < 0) front = -front;
                 var pose = new Pose(hit.pose.position, Quaternion.LookRotation(front, Vector3.up));
                 placing = true;
-                message = "Anchoring hoop…";
+                message = "Anchoring hoop...";
                 try
                 {
                     var result = await anchors.TryAddAnchorAsync(pose);
                     if (!result.status.IsSuccess() || !result.value)
                     { message = "Anchor failed. Scan the wall and tap again."; return; }
-                    if (!this || !isActiveAndEnabled)
+                    if (!this)
                     { Destroy(result.value.gameObject); return; }
                     anchor = result.value;
-                    Instantiate(hoopPrefab, anchor.transform, false);
+                    // A reset can arrive while asynchronous anchor creation is pending.
+                    if (resetting || !isActiveAndEnabled)
+                    {
+                        resetting = true;
+                        return;
+                    }
+                    hoopInstance = Instantiate(hoopPrefab, anchor.transform, false);
+                    if (hoopInstance.TryGetComponent<ScoreDetector>(out var detector)) detector.Initialize(ballController);
                     foreach (var tracked in planes.trackables) HideSurface(tracked);
                     message = "Hoop anchored. Swipe upward or drag upward with the left mouse button to shoot.";
                 }
                 catch (Exception error)
                 {
                     Debug.LogWarning(error.Message);
-                    message = "Placement unavailable. Check tracking and try again.";
+                    // A prefab/initialization failure can happen after anchor creation.
+                    // Release that anchor before accepting another placement attempt.
+                    ResetPlacement();
                 }
                 finally { placing = false; }
                 return;
@@ -165,12 +259,5 @@ namespace WallShot
             message = "No tracked wall at that point. Scan and tap inside a wall.";
         }
 
-        void OnGUI()
-        {
-            var safe = Screen.safeArea;
-            var style = new GUIStyle(GUI.skin.box) { wordWrap = true, alignment = TextAnchor.MiddleCenter,
-                fontSize = Mathf.Clamp(Mathf.RoundToInt(safe.width / 32), 16, 36) };
-            GUI.Box(new Rect(safe.x + 8, Screen.height - safe.yMax + 8, safe.width - 16, style.fontSize * 3), message, style);
-        }
     }
 }

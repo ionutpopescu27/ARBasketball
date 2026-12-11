@@ -6,6 +6,9 @@ using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.XR.ARFoundation;
 using UnityEngine.XR.ARSubsystems;
+using UnityEngine.EventSystems;
+using TMPro;
+using Unity.XR.CoreUtils;
 
 namespace WallShot.Editor
 {
@@ -25,7 +28,22 @@ namespace WallShot.Editor
                 return;
             }
             var roots = scene.GetRootGameObjects();
-            var planes = roots.SelectMany(r => r.GetComponentsInChildren<ARPlaneManager>(true)).SingleOrDefault();
+            int eventSystems = roots.SelectMany(r => r.GetComponentsInChildren<EventSystem>(false)).Count();
+            if (eventSystems != 1 || !TMP_Settings.defaultFontAsset)
+            {
+                Debug.LogError("Setup requires exactly one active EventSystem and an installed TMP default font.");
+                return;
+            }
+            var planeManagers = roots.SelectMany(r => r.GetComponentsInChildren<ARPlaneManager>(true)).ToArray();
+            int sessions = roots.SelectMany(r => r.GetComponentsInChildren<ARSession>(true)).Count();
+            int origins = roots.SelectMany(r => r.GetComponentsInChildren<XROrigin>(true)).Count();
+            if (planeManagers.Length != 1 || sessions != 1 || origins != 1 ||
+                roots.Count(r => r.name == "Basketball UI") > 1)
+            {
+                Debug.LogError("Expected one AR Session, XR Origin and plane manager, and at most one Basketball UI root.");
+                return;
+            }
+            var planes = planeManagers[0];
             var camera = planes ? planes.GetComponentInChildren<Camera>() : null;
             if (!planes || !camera || !planes.planePrefab || !planes.GetComponent<ARRaycastManager>() ||
                 !roots.Any(r => r.GetComponentInChildren<ARSession>(true)))
@@ -34,16 +52,19 @@ namespace WallShot.Editor
                 return;
             }
             var prefab = GetHoop();
+            ConfigureScoringPrefab();
             Undo.IncrementCurrentGroup();
             int group = Undo.GetCurrentGroup();
             Undo.SetCurrentGroupName("Set up AR basketball");
             if (!planes.GetComponent<ARAnchorManager>()) Undo.AddComponent<ARAnchorManager>(planes.gameObject);
-            var placement = planes.GetComponent<HoopPlacement>() ?? Undo.AddComponent<HoopPlacement>(planes.gameObject);
+            if (!planes.TryGetComponent<HoopPlacement>(out var placement))
+                placement = Undo.AddComponent<HoopPlacement>(planes.gameObject);
             var fields = new SerializedObject(placement);
             fields.FindProperty("hoopPrefab").objectReferenceValue = prefab;
             fields.FindProperty("arCamera").objectReferenceValue = camera;
             fields.ApplyModifiedProperties();
-            var controller = planes.GetComponent<BallController>() ?? Undo.AddComponent<BallController>(planes.gameObject);
+            if (!planes.TryGetComponent<BallController>(out var controller))
+                controller = Undo.AddComponent<BallController>(planes.gameObject);
             var ballFields = new SerializedObject(controller);
             ballFields.FindProperty("placement").objectReferenceValue = placement;
             ballFields.FindProperty("arCamera").objectReferenceValue = camera;
@@ -52,6 +73,16 @@ namespace WallShot.Editor
             fields.Update();
             fields.FindProperty("ballController").objectReferenceValue = controller;
             fields.ApplyModifiedProperties();
+            if (!planes.TryGetComponent<GameManager>(out var manager))
+                manager = Undo.AddComponent<GameManager>(planes.gameObject);
+            var managerFields = new SerializedObject(manager);
+            managerFields.FindProperty("placement").objectReferenceValue = placement;
+            managerFields.FindProperty("ballController").objectReferenceValue = controller;
+            managerFields.ApplyModifiedProperties();
+            ballFields.Update();
+            ballFields.FindProperty("gameManager").objectReferenceValue = manager;
+            ballFields.ApplyModifiedProperties();
+            BasketballUISetup.Configure(scene, manager, placement);
             Undo.RecordObject(planes, "Request vertical planes");
             planes.requestedDetectionMode = PlaneDetectionMode.Vertical;
             PrefabUtility.RecordPrefabInstancePropertyModifications(planes);
@@ -66,6 +97,11 @@ namespace WallShot.Editor
                 }
             }
             Undo.CollapseUndoOperations(group);
+            // Put gameplay first while retaining the template scene for reference.
+            EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(ScenePath, true) }
+                .Concat(EditorBuildSettings.scenes.Where(s => s.path != ScenePath)
+                    .Select(s => new EditorBuildSettingsScene(s.path,
+                        s.path != "Assets/Scenes/SampleScene.unity" && s.enabled))).ToArray();
             EditorSceneManager.MarkSceneDirty(scene);
             if (EditorSceneManager.SaveScene(scene)) Debug.Log("BasketballAR saved. Press Play to scan a wall.");
         }
@@ -107,6 +143,21 @@ namespace WallShot.Editor
                 return PrefabUtility.SaveAsPrefabAsset(root, path).GetComponent<Basketball>();
             }
             finally { UnityEngine.Object.DestroyImmediate(root); }
+        }
+
+        static void ConfigureScoringPrefab()
+        {
+            // Upgrade the existing generated prefab through Unity APIs, preserving its parts.
+            var root = PrefabUtility.LoadPrefabContents(PrefabPath);
+            try
+            {
+                if (!root.GetComponent<ScoreDetector>())
+                {
+                    root.AddComponent<ScoreDetector>();
+                    PrefabUtility.SaveAsPrefabAsset(root, PrefabPath);
+                }
+            }
+            finally { PrefabUtility.UnloadPrefabContents(root); }
         }
 
         static GameObject GetHoop()

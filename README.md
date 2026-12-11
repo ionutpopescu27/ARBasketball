@@ -1,60 +1,69 @@
 ﻿# AR Basketball: Wall Shot
 
-A portrait mobile AR basketball prototype for Android, iOS and Windows Editor XR Simulation. Stages 1 and 2 let you scan a wall, anchor a hoop and throw a basketball using an upward swipe. The planned game adds upward swipe shots and a 60-second scoring round.
+A Phase II university AR basketball functional prototype for Windows Editor XR Simulation, Android ARCore and iOS ARKit. The implemented flow is scan a wall, place a hoop, shoot, score or miss, receive a replacement ball, finish a timed round, then restart or reposition.
 
-## Project audit
+Source compilation and static configuration checks passed. Live acceptance testing remains pending. The user confirmed basket and miss logs during earlier tests. Physical-device compatibility has not been verified.
 
-Unity 6000.3.30f1, URP 17.3.0, AR Foundation / ARCore / ARKit 6.5.0, XR Management 4.6.1, XR Interaction Toolkit 3.5.1, Input System 1.20.1, uGUI 2.0.0 and XR Simulation Environments 2.1.1. The project selects the Input System and includes the ARCore, ARKit and Simulation loader assets. The selected simulation environment is LivingRoom_18ftx13ft.
+## Technology
 
-BasketballAR has the template AR Session, Directional Light, EventSystem, UI, XR Origin, rig camera, object spawner and screen-space interactor. The rig has plane, raycast and anchor managers. Its scene override requests vertical detection and references ARFeatheredOcclusionPlane. That prefab has a non-trigger MeshCollider, and AR Foundation's plane mesh visualizer supplies the mesh as the boundary changes. The basketball folders initially contained the development scene and no game scripts or models. The build list points to SampleScene. Open BasketballAR directly for Editor tests.
+| Component | Installed version |
+| --- | --- |
+| Unity | 6000.3.30f1 |
+| AR Foundation, ARCore, ARKit | 6.5.0 |
+| XR Interaction Toolkit | 3.5.1 |
+| XR Management | 4.6.1 |
+| Input System | 1.20.1 |
+| URP | 17.3.0 |
+| uGUI / TextMeshPro | uGUI 2.0.0 with installed TMP resources |
+| Simulation environments | 2.1.1 local archive |
 
-## Set up Stages 1 and 2
+Preserve ContentPackages and Assets/UnityXRContent for a reproducible checkout. The package manifest references the local archive and XR Simulation selects the imported living room.
 
-1. Open this project in Unity 6000.3.30f1. Exit Play mode. Choose **Assets > Refresh** and wait for script compilation.
-2. In the Project window, double-click **Assets > Basketball > Scenes > BasketballAR**. Save any edits you want to keep. Setup saves this scene.
-3. Choose **Tools > AR Basketball > Setup Prototype**. Look for “BasketballAR saved” in **Window > General > Console**.
-4. In the Hierarchy select **XR Origin (AR Rig)**. Its **Hoop Placement** component should reference **WallHoop** and **Main Camera**. Setup reuses the managers and EventSystem and deactivates the template UI, Object Spawner and Screen Space Ray Interactor in this scene. This removes the onboarding, object picker and sample interaction gestures. Repeating setup reuses the prefab, material and component.
+## Run in XR Simulation
 
-## XR Simulation acceptance test
+1. Open the project in Unity 6000.3.30f1. Exit Play mode, refresh Assets and wait for compilation.
+2. Open **Assets > Basketball > Scenes > BasketballAR**.
+3. Run **Tools > AR Basketball > Setup Prototype**. It assigns references, upgrades the generated hoop/UI assets and saves the scene. It can be run again to repair incomplete setup.
+4. In **Edit > Project Settings > XR Plug-in Management**, select the desktop platform tab and enable **XR Simulation**.
+5. Open **Window > XR > AR Foundation > XR Environment** and select **LivingRoom_18ftx13ft**.
+6. Select a portrait Game view such as 9:16 and press **Play**.
+7. Hold right mouse to look around. Use WASD to move, Q/E to change height and Shift to move faster. Scan a wall, release right mouse and left-click inside its detected boundary.
+8. Left-press, drag upward and release to shoot. On a device, use a touch swipe.
+9. After the round, use **Play Again** to retain the hoop, or **Reposition Hoop** to choose another wall.
 
-1. In **Edit > Project Settings > XR Plug-in Management**, select the desktop platform tab and verify **XR Simulation** is enabled. In **Window > XR > AR Foundation > XR Environment**, check the living room if the simulated background is missing.
-2. Choose the **Game** tab, optionally select a portrait aspect ratio such as 9:16, and press **Play**. Look for the scanning instruction.
-3. Hold the right mouse button and slowly look across a nearby wall. Use W/S to move forward/back, A/D sideways and Q/E down/up. Wait for the wall-detected message. Release the right button.
-4. Left-click the floor or an area outside a detected polygon. Expect feedback that no tracked wall was hit. Dragging across the screen should also leave the wall empty.
-5. Left-click within a detected vertical surface. On a device, tap with one finger. Expect a single white backboard facing you, an orange bracket and a level, open rim projecting into the room. A successful anchor changes the message and hides plane rendering. The managers and wall colliders stay active.
-6. Move sideways and inspect from an angle. The hoop should stay at the selected point. Click again to check that a second hoop does not appear. Stop and re-enter Play mode to test a different wall. If placement fails, read the status, scan again and retry.
+The shared build list enables BasketballAR first and retains SampleScene as disabled. Check **File > Build Profiles > Scene List** before building, including any profile-specific override. Setup maintains the gameplay scene order. Mobile presentation is configured as Portrait.
 
-## Implementation and limits
+## Gameplay and architecture
 
-- **HoopPlacement.cs** handles tap filtering, polygon raycasts, tracked vertical-plane validation, orientation, asynchronous world anchor creation, status and plane visibility. Local +Y is world up. Local +Z points from the wall into the room toward the player at placement. The anchor holds the hoop within the current session.
-- **Editor/BasketballSetup.cs** configures the development scene and generates **Prefabs/WallHoop.prefab** and **Materials/RimOrange.mat** under Assets/Basketball. The board uses the existing Lit White material. The board measures 1.00 × 0.65 m. The rim uses 32 short box segments around an approximately 0.45 m opening.
-- Detection represents planar surfaces. Wall extent and pose depend on tracking quality. A tap checks the mounting point, so place away from wall edges. Stage 1 uses a simple safe-area status overlay. A net, scoring triggers, in-game repositioning and gameplay UI are deferred.
-- Verification to date covers package APIs, project assets and standalone C# compilation against project references. Scene setup, Play mode tracking and physical-device behavior require interactive testing.
+- **HoopPlacement** owns pointer input, tracked vertical-plane polygon raycasts, player-facing orientation, asynchronous anchoring, cleanup and plane visibility.
+- **BallController** holds one ball, interprets normalized swipes, applies launch speed and replaces balls after baskets, timeout or bounds. **Basketball** handles Rigidbody modes and one-score-per-ball state.
+- **ScoreDetector** validates descending traversal across two levels and the rim opening. Rim-plane clearance accounts for ball radius, including angled passes between physics samples.
+- **GameManager** owns Scanning, Playing and GameOver, subscribes to the existing score event and enforces the round deadline.
+- **GameUI** uses the existing EventSystem, a safe-area Canvas and installed TMP font for score, MM:SS time, instructions, final score, buttons and temporary feedback.
+- **Editor setup utilities** live under Assets/Basketball/Editor and are excluded from runtime assemblies.
 
-## Remaining stages
+The timer starts after a tracked hoop and held ball are ready. Each valid basket adds one point. At expiry, scoring, throwing and spawning stop. Play Again clears shot/scoring state and starts a fresh round with the same tracked anchor. Reposition clears the round and hoop, releases the anchor, restores plane rendering and returns to scanning. If provider removal is unavailable, cleanup waits and retries before another placement.
 
-2. Completed in source. Hold a basketball relative to the camera and launch it with touch or a left-mouse swipe. Interactive acceptance testing pending.
-3. Test wall, rim and backboard collisions, validate downward basket traversal and replace spent balls.
-4. Add the timed round, feedback, score, restart and reposition controls.
-5. Record FPS, frame time, first wall detection, placement time, shot outcomes and application-side release-to-launch timing. Physical input-to-display latency requires a separate device measurement. Collect tracking and user-test results during evaluation.
+The hoop convention uses local +Y upward and +Z away from the wall into the room. Its 1.0 by 0.65 m board and segmented rim have solid colliders with an approximately 0.45 m open diameter. The 0.24 m ball uses a 0.62 kg Rigidbody, gravity on release, continuous collision detection and moderate bounce. Existing detected-plane mesh colliders update with plane boundaries and remain active when visualization is hidden.
 
-## Stage 2 setup and throwing test
+## Inspector parameters
 
-Exit Play mode, refresh Assets, open BasketballAR and rerun **Tools > AR Basketball > Setup Prototype**. Setup adds a Ball Controller to XR Origin and assigns its Placement, AR Camera and Ball Prefab references. Hoop Placement receives the Ball Controller reference. It generates Basketball.prefab and BallBounce.physicMaterial and uses RimOrange for the ball. Existing generated assets are reused.
+Game Manager exposes Game Duration, defaulting to 60 seconds. Ball Controller exposes held offset, minimum swipe, launch speeds, upward component, timeout, bounds and launch collision mask. Score Detector exposes rim dimensions and traversal limits. Game UI exposes feedback duration.
 
-1. Enter Play mode and place the hoop using the Stage 1 procedure. Verify that placement produces one hoop and one held orange sphere, without launching it.
-2. Hold right mouse and use WASD to move. The sphere should follow below the camera. Release right mouse before shooting.
-3. Press left mouse in the Game view, drag upward at least 8% of its height and release. On a device, perform the same gesture with one finger. The sphere should leave the camera and follow a gravity arc.
-4. Aim horizontally with the camera. Swipe diagonally upward to add sideways velocity. Compare a short, slow swipe with a longer, faster swipe. Launch speed stays between 4 and 10 m/s by default.
-5. Try taps, downward swipes and very short drags. The held ball should remain available. Try starting a drag while navigating with right mouse, or pressing right mouse during a drag. Neither should throw.
-6. During a shot, repeated swipes should have no effect. After six seconds the old ball is destroyed and a replacement appears. Repeat ten times and inspect the Hierarchy for one basketball at a time.
-7. Switch focus away during a drag and return. Release without starting another drag. Expect no launch. Stop Play mode and confirm runtime balls disappear.
-8. Check the Console for errors. Repeat placement on a second wall in a fresh Play session to check Stage 1 behavior.
+Log Shot Diagnostics on Ball Controller enables numbered launch/miss and rim-crossing messages. Disable it for quieter demonstration sessions. Basket logs remain available. No temporary test harnesses or automatic test runners are stored in the project.
 
-**BallController.cs** owns holding, gesture interpretation and the six-second shot lifetime. **Basketball.cs** switches Rigidbody modes and applies launch velocity. HoopPlacement remains the sole pointer reader and routes gestures after anchoring. Touch takes precedence over mouse, pointer identity is checked, and UI raycasts reject gestures over uGUI. The status box is informational and accepts no input.
+## Integration review and testing
 
-The held sphere is 0.24 m in diameter, 0.62 kg, orange, and has collisions disabled while held. Hold offset, minimum upward swipe, speed limits, upward component and shot lifetime are configurable on Ball Controller. Swipe distance is normalized by screen dimensions and speed uses elapsed gesture time. The camera's horizontal heading supplies forward aim, while the upward component provides an arc.
+The review corrected the build scene list, strengthened setup validation for duplicate AR objects/UI roots, and fixed cleanup after disabled asynchronous placement or an exception after anchor creation. Existing assets, metadata and provider configuration were preserved.
 
-Stage 2 uses timeout replacement to support repeated throwing tests. Scoring, out-of-bounds replacement, collision tuning, a net, round state and reposition controls remain in later stages. Existing Stage 1 wall and hoop colliders may already produce bounces. Holding close to a wall can put the ball inside geometry at release and requires collision-focused testing in Stage 3.
+Verified checks include separate standalone runtime compilation, combined runtime/Editor compilation, asset GUID and local-reference resolution, basketball metadata presence, portrait enum interpretation and saved scene component counts. Earlier isolated scoring and round-lifecycle checks passed. These checks do not constitute a Unity player build or live XR test.
 
-All four basketball C# scripts passed standalone compilation using the installed Unity reference assemblies. Inspector-assigned fields produce expected unassigned-field warnings in that standalone check. The Editor setup menu, Play mode, touchscreen input and physical-device behavior have not been executed in this environment.
+Follow **[Documentation/TESTING.md](Documentation/TESTING.md)** for the full 18-item acceptance checklist and device checks. Unity was already open during review, and no conflicting batch Editor was launched. Run the setup command after importing these changes to apply the updated Editor configuration.
+
+## Remaining limits
+
+- Actual Play mode button interaction, native anchor cleanup and repeated rounds require the documented manual acceptance run.
+- Android/iOS builds, permissions, touch, safe areas and real-world tracking require compatible devices and platform build tools.
+- Collision geometry covers detected vertical plane boundaries. Floor collisions and arbitrary physical objects are outside this prototype.
+- The clock continues during temporary tracking loss. Restart waits for the retained hoop to regain tracking, or the player can reposition.
+- Fast contacts, low frame rates and large tracking pose changes need live testing. No Phase III performance analytics or user evaluation is implemented.
